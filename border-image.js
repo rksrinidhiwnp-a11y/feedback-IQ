@@ -1,15 +1,1 @@
-let Declaration = require('../declaration')
-
-class BorderImage extends Declaration {
-  /**
-   * Remove fill parameter for prefixed declarations
-   */
-  set(decl, prefix) {
-    decl.value = decl.value.replace(/\s+fill(\s)/, '$1')
-    return super.set(decl, prefix)
-  }
-}
-
-BorderImage.names = ['border-image']
-
-module.exports = BorderImage
+module.exports={A:"!L *H !HD'S&j D=QD(U-[&K D=KD(L*T !ID:HD;L-^&K D=JD(K*U D;D=M-H D<GD(!GD;K   !G  -G&H   &G ",B:4,C:"CSS3 Border images",D:true};
