@@ -1,0 +1,60 @@
+{
+  "hash": "be67537b",
+  "configHash": "da43b8fd",
+  "lockfileHash": "d17daf63",
+  "browserHash": "e6ef77c9",
+  "optimized": {
+    "lucide-react": {
+      "src": "../../lucide-react/dist/esm/lucide-react.js",
+      "file": "lucide-react.js",
+      "fileHash": "f98ea96c",
+      "needsInterop": false
+    },
+    "react-dom": {
+      "src": "../../react-dom/index.js",
+      "file": "react-dom.js",
+      "fileHash": "ada82678",
+      "needsInterop": true
+    },
+    "react-dom/client": {
+      "src": "../../react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "8cee29fd",
+      "needsInterop": true
+    },
+    "react": {
+      "src": "../../react/index.js",
+      "file": "react.js",
+      "fileHash": "0a87e63c",
+      "needsInterop": true
+    },
+    "react/jsx-dev-runtime": {
+      "src": "../../react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "5c9ba8c3",
+      "needsInterop": true
+    },
+    "react/jsx-runtime": {
+      "src": "../../react/jsx-runtime.js",
+      "file": "react_jsx-runtime.js",
+      "fileHash": "0c8b7d0e",
+      "needsInterop": true
+    },
+    "recharts": {
+      "src": "../../recharts/es6/index.js",
+      "file": "recharts.js",
+      "fileHash": "9b23580b",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "react-D1_2JEJz": {
+      "file": "react-D1_2JEJz.js",
+      "isDynamicEntry": false
+    },
+    "react-dom-B6yRvNSx": {
+      "file": "react-dom-B6yRvNSx.js",
+      "isDynamicEntry": false
+    }
+  }
+}
