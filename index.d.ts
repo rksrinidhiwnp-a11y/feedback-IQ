@@ -1,69 +1,41 @@
-import { Plugin } from "vite";
-import { ReactCompilerBabelPluginOptions, ReactCompilerOptions, RolldownBabelPreset } from "#optionalTypes";
-export declare const reactCompilerPreset: (options?: ReactCompilerBabelPluginOptions) => RolldownBabelPreset;
-interface ReactCompilerPluginOptions extends ReactCompilerOptions {
-  /**
-   * Log recoverable React Compiler diagnostics through Vite.
-   * Fatal diagnostics are always logged and fail the transform.
-   * @default false
-   * @deprecated Use `reportDiagnostics` instead
-   */
-  logDiagnostics?: boolean;
+/// <reference types="node" />
+/// <reference types="node" />
+/// <reference types="node" />
+/// <reference types="node" />
+import * as net from 'net';
+import * as tls from 'tls';
+import * as http from 'http';
+import type { Duplex } from 'stream';
+export * from './helpers';
+interface HttpConnectOpts extends net.TcpNetConnectOpts {
+    secureEndpoint: false;
+    protocol?: string;
 }
-export interface Options {
-  /**
-   * Can be used to process extra files like `.mdx`
-   * @example include: /\.(mdx|js|jsx|ts|tsx)$/
-   * @default /\.[tj]sx?$/
-   */
-  include?: string | RegExp | Array<string | RegExp>;
-  /**
-   * Can be used to exclude JSX/TSX files that runs in a worker or are not React files.
-   * Except if explicitly desired, you should keep node_modules in the exclude list
-   * @example exclude: [/\/pdf\//, /\.solid\.tsx$/, /\/node_modules\//]
-   * @default /\/node_modules\//
-   */
-  exclude?: string | RegExp | Array<string | RegExp>;
-  /**
-   * Can be used to skip fast refresh for certain files that won't run in the browser.
-   * @example options.include
-   */
-  refreshInclude?: string | RegExp | Array<string | RegExp>;
-  /**
-   * Can be used to skip fast refresh for certain files that won't run in the browser.
-   * @default options.exclude
-   */
-  refreshExclude?: string | RegExp | Array<string | RegExp>;
-  /**
-   * Control where the JSX factory is imported from.
-   * https://oxc.rs/docs/guide/usage/transformer/jsx.html#import-source
-   * @default 'react'
-   */
-  jsxImportSource?: string;
-  /**
-   * Note: Skipping React import with classic runtime is not supported from v4
-   * @default "automatic"
-   */
-  jsxRuntime?: "classic" | "automatic";
-  /**
-   * React Fast Refresh runtime URL prefix.
-   * Useful in a module federation context to enable HMR by specifying
-   * the host application URL in the Vite config of a remote application.
-   * @example
-   * reactRefreshHost: 'http://localhost:3000'
-   */
-  reactRefreshHost?: string;
-  /**
-   * Enable React Compiler with its default options or configure it.
-   * This requires `oxc-transform-react` to be installed.
-   * @default false
-   * @experimental
-   */
-  compiler?: boolean | ReactCompilerPluginOptions;
+interface HttpsConnectOpts extends tls.ConnectionOptions {
+    secureEndpoint: true;
+    protocol?: string;
+    port: number;
 }
-declare function viteReact(opts?: Options): Plugin[];
-declare const viteReactWithPreamble: typeof viteReact & {
-  preambleCode: string;
-};
-declare function viteReactForCjs(this: unknown, options: Options): Plugin[];
-export { type ReactCompilerPluginOptions as ReactCompilerOptions, viteReactWithPreamble as default, viteReactForCjs as "module.exports" };
+export type AgentConnectOpts = HttpConnectOpts | HttpsConnectOpts;
+declare const INTERNAL: unique symbol;
+export declare abstract class Agent extends http.Agent {
+    private [INTERNAL];
+    options: Partial<net.TcpNetConnectOpts & tls.ConnectionOptions>;
+    keepAlive: boolean;
+    constructor(opts?: http.AgentOptions);
+    abstract connect(req: http.ClientRequest, options: AgentConnectOpts): Promise<Duplex | http.Agent> | Duplex | http.Agent;
+    /**
+     * Determine whether this is an `http` or `https` request.
+     */
+    isSecureEndpoint(options?: AgentConnectOpts): boolean;
+    private incrementSockets;
+    private decrementSockets;
+    getName(options?: AgentConnectOpts): string;
+    createSocket(req: http.ClientRequest, options: AgentConnectOpts, cb: (err: Error | null, s?: Duplex) => void): void;
+    createConnection(): Duplex;
+    get defaultPort(): number;
+    set defaultPort(v: number);
+    get protocol(): string;
+    set protocol(v: string);
+}
+//# sourceMappingURL=index.d.ts.map

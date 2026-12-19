@@ -1,270 +1,178 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { exactRegex, makeIdFiltersToMatchWithQuery } from "@rolldown/pluginutils";
-import { createFilter } from "vite";
-import { reactRefreshWrapperPlugin } from "vite/internal";
-// ../common/refresh-utils.ts
-const runtimePublicPath = "/@react-refresh";
-const preambleCode = `import { injectIntoGlobalHook } from "__BASE__${runtimePublicPath.slice(1)}";
-injectIntoGlobalHook(window);
-window.$RefreshReg$ = () => {};
-window.$RefreshSig$ = () => (type) => type;`;
-const getPreambleCode = (base) => preambleCode.replace("__BASE__", base);
-function virtualPreamblePlugin({ name, isEnabled }) {
-	return {
-		name: "vite:react-virtual-preamble",
-		resolveId: {
-			order: "pre",
-			filter: { id: exactRegex(name) },
-			handler(source) {
-				if (source === name) return "\0" + source;
-			}
-		},
-		load: {
-			filter: { id: exactRegex("\0" + name) },
-			handler(id) {
-				if (id === "\0" + name) {
-					if (isEnabled()) return preambleCode.replace("__BASE__", "/");
-					return "";
-				}
-			}
-		}
-	};
-}
-// ../common/warning.ts
-const silenceUseClientWarning = (userConfig) => ({ rollupOptions: { onwarn(warning, defaultHandler) {
-	if (warning.code === "MODULE_LEVEL_DIRECTIVE" && (warning.message.includes("use client") || warning.message.includes("use server"))) return;
-	if (warning.code === "SOURCEMAP_ERROR" && warning.message.includes("resolve original location") && warning.pos === 0) return;
-	if (userConfig.build?.rollupOptions?.onwarn) userConfig.build.rollupOptions.onwarn(warning, defaultHandler);
-	else defaultHandler(warning);
-} } });
-// src/reactCompilerPreset.ts
-const defaultCodeFilter = /forwardRef|memo|\b(?:[A-Z]|use[A-Z0-9])/;
-const reactCompilerPreset = (options = {}) => ({
-	preset: [fileURLToPath(import.meta.resolve("#babelPreset")), options],
-	rolldown: {
-		filter: { code: options.compilationMode === "annotation" ? /['"]use memo['"]/ : defaultCodeFilter },
-		applyToEnvironmentHook: (env) => env.config.consumer === "client",
-		optimizeDeps: { include: options.target === "17" || options.target === "18" ? ["react-compiler-runtime"] : ["react/compiler-runtime"] }
-	}
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
 });
-// src/index.ts
-const _dirname = dirname(fileURLToPath(import.meta.url));
-const refreshRuntimePath = join(_dirname, "refresh-runtime.js");
-const defaultIncludeRE = /\.[tj]sx?$/;
-const defaultExcludeRE = /\/node_modules\//;
-function viteReact(opts = {}) {
-	const include = opts.include ?? defaultIncludeRE;
-	const exclude = opts.exclude ?? defaultExcludeRE;
-	const jsxRefreshInclude = makeIdFiltersToMatchWithQuery(opts.refreshInclude ?? include);
-	const jsxRefreshExclude = makeIdFiltersToMatchWithQuery(opts.refreshExclude ?? exclude);
-	const jsxImportSource = opts.jsxImportSource ?? "react";
-	const jsxImportRuntime = `${jsxImportSource}/jsx-runtime`;
-	const jsxImportDevRuntime = `${jsxImportSource}/jsx-dev-runtime`;
-	let runningInVite = false;
-	let skipFastRefresh = true;
-	let base;
-	let isBundledDev = false;
-	function calculateSkipFastRefresh(isProduction, command, hmr) {
-		return isProduction || command === "build" || hmr === false;
-	}
-	const viteBabel = {
-		name: "vite:react-babel",
-		enforce: "pre",
-		config(_userConfig, { command }) {
-			const refresh = command === "serve" && !opts.compiler;
-			if (opts.jsxRuntime === "classic") return { oxc: {
-				jsx: {
-					runtime: "classic",
-					refresh
-				},
-				jsxRefreshInclude,
-				jsxRefreshExclude
-			} };
-			else return {
-				oxc: {
-					jsx: {
-						runtime: "automatic",
-						importSource: opts.jsxImportSource,
-						refresh
-					},
-					jsxRefreshInclude,
-					jsxRefreshExclude
-				},
-				optimizeDeps: { rolldownOptions: { transform: { jsx: { runtime: "automatic" } } } }
-			};
-		},
-		configResolved(config) {
-			runningInVite = true;
-			base = config.base;
-			if (config.experimental.bundledDev) isBundledDev = true;
-			if (skipFastRefresh !== calculateSkipFastRefresh(config.isProduction, config.command, config.server?.hmr)) this.warn(`NODE_ENV (${JSON.stringify(process.env.NODE_ENV)}) or server.hmr was changed by plugins after the react plugin read the config. This may cause unexpected behavior.`);
-		},
-		options(options) {
-			if (!runningInVite) {
-				options.transform ??= {};
-				options.transform.jsx = {
-					runtime: opts.jsxRuntime,
-					importSource: opts.jsxImportSource
-				};
-				return options;
-			}
-		}
-	};
-	const viteRefreshWrapper = {
-		name: "vite:react:refresh-wrapper",
-		apply: "serve",
-		async applyToEnvironment(env) {
-			if (env.config.consumer !== "client" || skipFastRefresh) return false;
-			return reactRefreshWrapperPlugin({
-				cwd: process.cwd(),
-				include: jsxRefreshInclude,
-				exclude: jsxRefreshExclude,
-				jsxImportSource,
-				reactRefreshHost: opts.reactRefreshHost ?? ""
-			});
-		}
-	};
-	const viteConfigPost = {
-		name: "vite:react:config-post",
-		enforce: "post",
-		config(userConfig, { command }) {
-			skipFastRefresh = calculateSkipFastRefresh(process.env.NODE_ENV === "production", command, userConfig.server?.hmr);
-			if (skipFastRefresh) return { oxc: { jsx: { refresh: false } } };
-		}
-	};
-	const viteReactRefreshBundledDevMode = {
-		name: "vite:react-refresh-fbm",
-		enforce: "pre",
-		transformIndexHtml: {
-			handler() {
-				if (!skipFastRefresh && isBundledDev) return [{
-					tag: "script",
-					attrs: { type: "module" },
-					children: getPreambleCode("/")
-				}];
-			},
-			order: "pre"
-		}
-	};
-	const dependencies = [
-		"react",
-		"react-dom",
-		jsxImportDevRuntime,
-		jsxImportRuntime
-	];
-	const plugins = [
-		viteBabel,
-		viteRefreshWrapper,
-		viteConfigPost,
-		viteReactRefreshBundledDevMode,
-		{
-			name: "vite:react-refresh",
-			enforce: "pre",
-			config: (userConfig) => ({
-				build: silenceUseClientWarning(userConfig),
-				optimizeDeps: { include: dependencies }
-			}),
-			buildStart() {
-				if (this.environment?.mode === "dev") this.environment.addSafeModule?.(runtimePublicPath);
-			},
-			resolveId: {
-				filter: { id: exactRegex(runtimePublicPath) },
-				handler(id) {
-					if (id === "/@react-refresh") return id;
-				}
-			},
-			load: {
-				filter: { id: exactRegex(runtimePublicPath) },
-				handler(id) {
-					if (id === "/@react-refresh") return readFileSync(refreshRuntimePath, "utf-8").replace(/__README_URL__/g, "https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react");
-				}
-			},
-			transformIndexHtml() {
-				if (!skipFastRefresh && !isBundledDev) return [{
-					tag: "script",
-					attrs: { type: "module" },
-					children: getPreambleCode(base)
-				}];
-			}
-		},
-		virtualPreamblePlugin({
-			name: "@vitejs/plugin-react/preamble",
-			isEnabled: () => !skipFastRefresh && !isBundledDev
-		})
-	];
-	if (opts.compiler) plugins.unshift(createReactCompilerPlugin(opts.compiler === true ? {} : opts.compiler, include, exclude, opts, () => !skipFastRefresh));
-	return plugins;
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __exportStar = (this && this.__exportStar) || function(m, exports) {
+    for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.Agent = void 0;
+const net = __importStar(require("net"));
+const http = __importStar(require("http"));
+const https_1 = require("https");
+__exportStar(require("./helpers"), exports);
+const INTERNAL = Symbol('AgentBaseInternalState');
+class Agent extends http.Agent {
+    constructor(opts) {
+        super(opts);
+        this[INTERNAL] = {};
+    }
+    /**
+     * Determine whether this is an `http` or `https` request.
+     */
+    isSecureEndpoint(options) {
+        if (options) {
+            // First check the `secureEndpoint` property explicitly, since this
+            // means that a parent `Agent` is "passing through" to this instance.
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            if (typeof options.secureEndpoint === 'boolean') {
+                return options.secureEndpoint;
+            }
+            // If no explicit `secure` endpoint, check if `protocol` property is
+            // set. This will usually be the case since using a full string URL
+            // or `URL` instance should be the most common usage.
+            if (typeof options.protocol === 'string') {
+                return options.protocol === 'https:';
+            }
+        }
+        // Finally, if no `protocol` property was set, then fall back to
+        // checking the stack trace of the current call stack, and try to
+        // detect the "https" module.
+        const { stack } = new Error();
+        if (typeof stack !== 'string')
+            return false;
+        return stack
+            .split('\n')
+            .some((l) => l.indexOf('(https.js:') !== -1 ||
+            l.indexOf('node:https:') !== -1);
+    }
+    // In order to support async signatures in `connect()` and Node's native
+    // connection pooling in `http.Agent`, the array of sockets for each origin
+    // has to be updated synchronously. This is so the length of the array is
+    // accurate when `addRequest()` is next called. We achieve this by creating a
+    // fake socket and adding it to `sockets[origin]` and incrementing
+    // `totalSocketCount`.
+    incrementSockets(name) {
+        // If `maxSockets` and `maxTotalSockets` are both Infinity then there is no
+        // need to create a fake socket because Node.js native connection pooling
+        // will never be invoked.
+        if (this.maxSockets === Infinity && this.maxTotalSockets === Infinity) {
+            return null;
+        }
+        // All instances of `sockets` are expected TypeScript errors. The
+        // alternative is to add it as a private property of this class but that
+        // will break TypeScript subclassing.
+        if (!this.sockets[name]) {
+            // @ts-expect-error `sockets` is readonly in `@types/node`
+            this.sockets[name] = [];
+        }
+        const fakeSocket = new net.Socket({ writable: false });
+        this.sockets[name].push(fakeSocket);
+        // @ts-expect-error `totalSocketCount` isn't defined in `@types/node`
+        this.totalSocketCount++;
+        return fakeSocket;
+    }
+    decrementSockets(name, socket) {
+        if (!this.sockets[name] || socket === null) {
+            return;
+        }
+        const sockets = this.sockets[name];
+        const index = sockets.indexOf(socket);
+        if (index !== -1) {
+            sockets.splice(index, 1);
+            // @ts-expect-error  `totalSocketCount` isn't defined in `@types/node`
+            this.totalSocketCount--;
+            if (sockets.length === 0) {
+                // @ts-expect-error `sockets` is readonly in `@types/node`
+                delete this.sockets[name];
+            }
+        }
+    }
+    // In order to properly update the socket pool, we need to call `getName()` on
+    // the core `https.Agent` if it is a secureEndpoint.
+    getName(options) {
+        const secureEndpoint = this.isSecureEndpoint(options);
+        if (secureEndpoint) {
+            // @ts-expect-error `getName()` isn't defined in `@types/node`
+            return https_1.Agent.prototype.getName.call(this, options);
+        }
+        // @ts-expect-error `getName()` isn't defined in `@types/node`
+        return super.getName(options);
+    }
+    createSocket(req, options, cb) {
+        const connectOpts = {
+            ...options,
+            secureEndpoint: this.isSecureEndpoint(options),
+        };
+        const name = this.getName(connectOpts);
+        const fakeSocket = this.incrementSockets(name);
+        Promise.resolve()
+            .then(() => this.connect(req, connectOpts))
+            .then((socket) => {
+            this.decrementSockets(name, fakeSocket);
+            if (socket instanceof http.Agent) {
+                try {
+                    // @ts-expect-error `addRequest()` isn't defined in `@types/node`
+                    return socket.addRequest(req, connectOpts);
+                }
+                catch (err) {
+                    return cb(err);
+                }
+            }
+            this[INTERNAL].currentSocket = socket;
+            // @ts-expect-error `createSocket()` isn't defined in `@types/node`
+            super.createSocket(req, options, cb);
+        }, (err) => {
+            this.decrementSockets(name, fakeSocket);
+            cb(err);
+        });
+    }
+    createConnection() {
+        const socket = this[INTERNAL].currentSocket;
+        this[INTERNAL].currentSocket = undefined;
+        if (!socket) {
+            throw new Error('No socket was returned in the `connect()` function');
+        }
+        return socket;
+    }
+    get defaultPort() {
+        return (this[INTERNAL].defaultPort ??
+            (this.protocol === 'https:' ? 443 : 80));
+    }
+    set defaultPort(v) {
+        if (this[INTERNAL]) {
+            this[INTERNAL].defaultPort = v;
+        }
+    }
+    get protocol() {
+        return (this[INTERNAL].protocol ??
+            (this.isSecureEndpoint() ? 'https:' : 'http:'));
+    }
+    set protocol(v) {
+        if (this[INTERNAL]) {
+            this[INTERNAL].protocol = v;
+        }
+    }
 }
-function createReactCompilerPlugin({ logDiagnostics, ...reactCompilerOptions }, include, exclude, reactOptions, isFastRefreshEnabled) {
-	let jsxDevelopment = false;
-	let compiler;
-	const runtime = reactCompilerOptions.target === "17" || reactCompilerOptions.target === "18" ? "react-compiler-runtime" : "react/compiler-runtime";
-	const jsxImportSource = reactOptions.jsxImportSource ?? "react";
-	const jsxImportRuntime = `${jsxImportSource}/jsx-runtime`;
-	const jsxImportDevRuntime = `${jsxImportSource}/jsx-dev-runtime`;
-	const jsxRefreshFilter = reactOptions.refreshInclude || reactOptions.refreshExclude ? createFilter(reactOptions.refreshInclude, reactOptions.refreshExclude) : void 0;
-	const loadCompiler = async (onError) => {
-		if (compiler) return compiler;
-		try {
-			return compiler = await import("oxc-transform-react");
-		} catch (error) {
-			return onError(`React Compiler requires the optional \`oxc-transform-react\` package. Install it in your project before enabling \`react({ compiler: true })\`.${error instanceof Error ? `\n${error.message}` : ""}`);
-		}
-	};
-	return {
-		name: "vite:react-compiler",
-		enforce: "pre",
-		async config() {
-			await loadCompiler((message) => this.error(message));
-			return { optimizeDeps: { include: [runtime] } };
-		},
-		configResolved(config) {
-			jsxDevelopment = !config.isProduction;
-		},
-		transform: {
-			filter: { id: {
-				include: makeIdFiltersToMatchWithQuery(include),
-				exclude: makeIdFiltersToMatchWithQuery(exclude)
-			} },
-			async handler(code, id) {
-				const [filepath] = id.split("?");
-				const isJSX = filepath.endsWith("x");
-				const isClient = this.environment?.config.consumer !== "server";
-				const refreshEnabled = isClient && isFastRefreshEnabled() && (jsxRefreshFilter ? jsxRefreshFilter(id) : isJSX || code.includes(jsxImportRuntime) || code.includes(jsxImportDevRuntime));
-				const shouldCompile = isClient && (reactCompilerOptions.compilationMode === "annotation" ? /['"]use memo['"]/.test(code) : defaultCodeFilter.test(code));
-				const { transform } = compiler ?? await loadCompiler((message) => this.error(message));
-				const result = await transform(id.split("?")[0], code, {
-					jsx: {
-						runtime: reactOptions.jsxRuntime,
-						development: jsxDevelopment,
-						importSource: reactOptions.jsxImportSource,
-						refresh: refreshEnabled
-					},
-					reactCompiler: !shouldCompile ? false : logDiagnostics ? {
-						...reactCompilerOptions,
-						reportDiagnostics: true
-					} : reactCompilerOptions,
-					sourcemap: this.environment ? this.environment.config.command !== "build" || !!this.environment.config.build.sourcemap : true
-				});
-				const diagnostics = result.errors.map((error) => `${error.message}${error.codeframe ? `\n${error.codeframe}` : ""}`);
-				if (result.fatal) this.error(diagnostics.join("\n\n") || "React Compiler transform failed.");
-				for (const diagnostic of diagnostics) this.warn(diagnostic);
-				return {
-					code: result.code,
-					map: result.map
-				};
-			}
-		}
-	};
-}
-const viteReactWithPreamble = Object.assign(viteReact, { preambleCode });
-function viteReactForCjs(options) {
-	return viteReact.call(this, options);
-}
-Object.assign(viteReactForCjs, {
-	default: viteReactForCjs,
-	reactCompilerPreset
-});
-export { viteReactWithPreamble as default, viteReactForCjs as "module.exports", reactCompilerPreset };
+exports.Agent = Agent;
+//# sourceMappingURL=index.js.map
